@@ -1,0 +1,58 @@
+
+name: Build SnowyGram IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Download source from repository
+        uses: actions/checkout@v6
+
+      - name: Check Xcode
+        run: xcodebuild -version
+
+      - name: Unpack SnowyGram source
+        run: |
+          unzip -q SnowyGram-Complete-iOS-Source.zip -d source
+          ls -la source
+          ls -la source/SnowyGram.xcodeproj
+
+      - name: Build unsigned iOS app
+        run: |
+          xcodebuild \
+            -project source/SnowyGram.xcodeproj \
+            -scheme SnowyGram \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/SnowyGramDerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p package/Payload
+          cp -R "$RUNNER_TEMP/SnowyGramDerivedData/Build/Products/Release-iphoneos/SnowyGram.app" package/Payload/
+          cd package
+          /usr/bin/zip -qry "$GITHUB_WORKSPACE/SnowyGram-unsigned.ipa" Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v7
+        with:
+          name: SnowyGram-unsigned-IPA
+          path: SnowyGram-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
